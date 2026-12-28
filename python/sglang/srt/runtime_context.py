@@ -687,6 +687,18 @@ class SpFlags(_FlagGroupBase):
     enabled: bool = False
 
 
+class XpuFlags(_FlagGroupBase):
+    """Model-specific Intel XPU paths, set when the model is built
+    (``models/deepseek_common/dsv41_xpu.configure``)."""
+
+    dsv41: bool = False
+    dsv41_prefill_cp: bool = False
+    dsv41_moe_mxfp4_input: bool = False
+    # sgl-kernel-xpu keeps its switches in module globals; reset_context turns
+    # them off while this is set.
+    dsv41_kernel_switches_on: bool = False
+
+
 class Flags(_FlagGroupBase):
     """Mutable runtime state; resolved configuration lives in the config bags."""
 
@@ -694,6 +706,7 @@ class Flags(_FlagGroupBase):
     moe: MoeFlags = msgspec.field(default_factory=MoeFlags)
     dp: DpFlags = msgspec.field(default_factory=DpFlags)
     sp: SpFlags = msgspec.field(default_factory=SpFlags)
+    xpu: XpuFlags = msgspec.field(default_factory=XpuFlags)
 
 
 class Resources(_FlagGroupBase):
@@ -1927,6 +1940,12 @@ def reset_context() -> None:
 
     Used for test teardown and runtime lifecycle reset.
     """
+    if _CONTEXT.flags.xpu.dsv41_kernel_switches_on:
+        from sglang.srt.models.deepseek_common.dsv41_xpu import (
+            turn_off_kernel_switches,
+        )
+
+        turn_off_kernel_switches()
     _CONTEXT._server_args = None
     _CONTEXT._config_bags = None
     _CONTEXT._overrides_log = []

@@ -3,7 +3,7 @@
 Serves the interleaved ``V41_NEW`` cache on XPU, the arrangement the XPU sparse
 MLA reads; sgl-kernel-xpu's ``fused_store_cache_flashmla`` writes the block-split
 ``V41`` only. Bytes match ``quantize_k_cache_v41``: per 32 values one ue8m0 scale
-``2 ** ceil(log2(max(amax / 448, 1e-4)))`` and the e4m3 codes of ``x / scale``.
+``2 ** ceil(log2(max(amax, 1e-4) / 448))`` and the e4m3 codes of ``x / scale``.
 
 Two inputs:
 
@@ -137,9 +137,9 @@ def _store_cache_v41_kernel(
     else:
         x = tl.load(input_ptr + token * input_row_stride + cols).to(tl.float32)
     amax = tl.max(tl.abs(x), axis=1)
-    # 2 ** ceil(log2(s)) from the fp32 bits, exact like the torch reference;
-    # s >= 1e-4 is a normal float.
-    bits = tl.maximum(amax / 448.0, 1e-4).to(tl.int32, bitcast=True)
+    # 2 ** ceil(log2(s)) from the fp32 bits, exact like the torch reference. As in
+    # DeepSeek's act_quant the 1e-4 floor applies to amax; s >= 1e-4 / 448 is normal.
+    bits = (tl.maximum(amax, 1e-4) / 448.0).to(tl.int32, bitcast=True)
     exponent = ((bits >> 23) & 0xFF) + ((bits & 0x7FFFFF) != 0).to(tl.int32)
     scale = (exponent << 23).to(tl.float32, bitcast=True)
     codes = (x / scale[:, None]).to(cache_fp8_ptr.dtype.element_ty)
